@@ -1,0 +1,13 @@
+.env
+.venv/
+__pycache__/
+Backup/
+sessions/
+live-stt
+*.log
+# sermon audio, transcripts and test runs stay local (church content)
+test/*
+!test/ab_models.sh
+!test/eval_ab.py
+!test/eval_delay.py
+!test/glossary_build/

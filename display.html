@@ -1,0 +1,68 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Sermon captions</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: "Helvetica Neue", Arial, sans-serif; overflow: hidden; }
+  body.transparent { background: transparent; }
+  #wrap { position: absolute; left: 6%; right: 6%; bottom: 6%; }
+  /* rolling captions: one running text, newest at the bottom, older lines drift up and fade */
+  #roll { position: relative; height: calc(var(--lines) * 1.3em); font-size: 3.6vw; font-weight: 700; line-height: 1.3;
+          overflow: hidden; text-shadow: 0 0 8px #000, 0 0 3px #000;
+          -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 45%); mask-image: linear-gradient(to bottom, transparent 0, #000 45%); }
+  #flow { position: absolute; left: 0; right: 0; bottom: 0; text-align: left; transition: transform .6s ease-out; }
+  #flow span { transition: color 1.2s; }
+  #flow span.new { color: #ffe680; }
+  #ko { font-size: 1.8vw; color: #bbb; text-align: left; margin-top: 1vw; min-height: 2.4vw; }
+  #ko .raw { color: #666; }
+</style></head>
+<body>
+<div id="wrap"><div id="roll"><div id="flow"></div></div><div id="ko"><span class="fixed"></span> <span class="raw"></span></div></div>
+<script>
+const p = new URLSearchParams(location.search);
+if (p.get("bg") === "transparent") document.body.classList.add("transparent");
+const showKo = p.get("ko") !== "0";
+document.documentElement.style.setProperty("--lines", +(p.get("lines") || 4));
+const flow = document.getElementById("flow"), ko = document.getElementById("ko");
+const koFixed = ko.querySelector(".fixed"), koRaw = ko.querySelector(".raw");
+let fixedSegs = [];
+if (!showKo) ko.style.display = "none";
+
+function addCaption(text) {
+  const before = flow.offsetHeight;
+  const s = document.createElement("span");
+  s.textContent = text + " ";
+  s.className = "new";
+  flow.appendChild(s);
+  setTimeout(() => s.classList.remove("new"), 1500);
+  const grew = flow.offsetHeight - before;
+  if (grew > 0) {  // a new line appeared: start one line lower, then glide up
+    flow.style.transition = "none";
+    flow.style.transform = `translateY(${grew}px)`;
+    flow.offsetHeight;
+    flow.style.transition = "";
+    flow.style.transform = "translateY(0)";
+  }
+}
+
+let es, last = Date.now();
+function connect() {
+  if (es) es.close();
+  last = Date.now();
+  es = new EventSource("/events");
+  es.onerror = () => { es.close(); setTimeout(connect, 2000); };
+  es.onmessage = e => { last = Date.now(); onMsg(e); };
+}
+// the server sends a heartbeat every 5 s; reconnect if nothing arrives for 12 s
+setInterval(() => { if (Date.now() - last > 12000) connect(); }, 3000);
+const onMsg = e => {
+  const m = JSON.parse(e.data);
+  if (m.type === "ping") return;
+  if (m.type === "partial") { koRaw.textContent = m.ko; return; }
+  if (m.type === "ko_fixed") {  // corrected Korean: keep the last two segments, raw tail stays dim after it
+    fixedSegs = fixedSegs.concat(m.ko).slice(-2);
+    koFixed.textContent = fixedSegs.join(" ");
+    return;
+  }
+  addCaption(m.en);
+};
+connect();
+</script></body></html>
